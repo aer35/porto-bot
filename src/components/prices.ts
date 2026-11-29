@@ -22,11 +22,16 @@ export function priceSymbol(p: Priced) {
 // views can say so instead of showing nothing.
 export type Holding = Position & { price?: number | null; prevClose?: number | null; priceFailed?: boolean };
 
+// What /ticker shows about a ticker itself: its latest price, last close and exchange, each null
+// when not known.
+export type Quote = { price: number | null; prevClose: number | null; exchange: string | null };
+
 // Totals of some holdings: cost basis, value at current prices with holdings that have no price
 // counted at cost (null when none has a price), and how many have no price.
 export type Totals = { cost: number; current: number | null; unpriced: number };
 
-export const withPrices = (positions: Position[]): Holding[] =>
+// Generic so extra fields on the positions, like /ticker's user_id, survive into the result's type.
+export const withPrices = <P extends Position>(positions: P[]): (P & Holding)[] =>
   positions.map((p) => {
     const { price, prevClose, failed } = priceOf(priceSymbol(p));
     return { ...p, price, prevClose, priceFailed: failed };
@@ -38,7 +43,8 @@ export const heldSymbols = () => [...new Set(heldPositions().map(priceSymbol))];
 // Yahoo answers HTTP 429 when it throttles; the job stops on this and leaves the rest to its next run.
 export class RateLimited extends Error {}
 
-// The latest price of one symbol and the previous session's close (null if Yahoo gives none), or
+// The latest price of one symbol, the previous session's close and the exchange it is listed on
+// (each null if Yahoo gives none), or
 // null if Yahoo has no price (unknown symbol, delisted, or a contract it does not list). The
 // User-Agent matters: Yahoo throttles requests that send none.
 // Throws a TimeoutError if Yahoo has not answered within timeoutMs, so a hung request cannot stall the job.
@@ -55,12 +61,13 @@ export async function getPrice(symbol: string, fetchFn: typeof fetch = fetch, ti
     if (res.status !== 404) console.error(`price ${symbol}: HTTP ${res.status} from Yahoo`);
     return null;
   }
-  type Meta = { regularMarketPrice?: number; chartPreviousClose?: number };
+  type Meta = { regularMarketPrice?: number; chartPreviousClose?: number; fullExchangeName?: string };
   const body = (await res.json()) as { chart?: { result?: { meta?: Meta }[] | null } };
   const meta = body.chart?.result?.[0]?.meta;
   const valid = (n: unknown) => (typeof n === 'number' && n > 0 ? n : null);
   const price = valid(meta?.regularMarketPrice);
-  return price === null ? null : { price, prevClose: valid(meta?.chartPreviousClose) };
+  const exchange = typeof meta?.fullExchangeName === 'string' && meta.fullExchangeName ? meta.fullExchangeName : null;
+  return price === null ? null : { price, prevClose: valid(meta?.chartPreviousClose), exchange };
 }
 
 // Whether Yahoo is answering, for the bot's status: asks for SPY, which always trades. False on
@@ -92,7 +99,7 @@ export async function fetchPrices(get = getPrice, wait = sleep, gapMs = 1_000) {
       missing.push(symbol);
       saveFailure(symbol, Math.floor(Date.now() / 1000));
     } else {
-      savePrice(symbol, quote.price, quote.prevClose, Math.floor(Date.now() / 1000));
+      savePrice(symbol, quote.price, quote.prevClose, Math.floor(Date.now() / 1000), quote.exchange);
       fetched++;
     }
     await wait(gapMs);

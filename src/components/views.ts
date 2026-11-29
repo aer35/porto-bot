@@ -9,7 +9,7 @@ import {
   TextDisplayBuilder,
 } from 'discord.js';
 import { messages } from '../strings/messages.js';
-import type { Holding, Totals } from './prices.js';
+import type { Holding, Quote, Totals } from './prices.js';
 import { pageButtons } from './pageButtons.js';
 import { value, type Holdable } from './units.js';
 
@@ -121,6 +121,18 @@ export function transactionsView(userId: string, lines: string[], page: number, 
     page,
     pageCount,
   );
+}
+
+// /ticker: the ticker's price and last close, then every member's holding of it and their combined
+// cost and value. The quote is only shown with holders: nobody holding it means it is never fetched.
+// Shortcut: no pages, so past roughly 35 members the lines would exceed the 4000 character budget
+// and Discord would reject the reply; add pageButtons here if the server grows that large.
+export function investorsView(ticker: string, investors: (Holding & { user_id: string })[], quote: Quote) {
+  const container = new ContainerBuilder().addTextDisplayComponents(text(messages.ticker.title(ticker)));
+  if (!investors.length) return view([container.addTextDisplayComponents(text(messages.ticker.none(ticker)))]);
+  const type = investors[0].sec_type;
+  const table = [messages.ticker.header(type), ...investors.map((h) => messages.ticker.row(h.user_id, h)), totalLine(investors)];
+  return view([container.addTextDisplayComponents(text(messages.ticker.quote(ticker, type, quote)), text(table.join('\n')))]);
 }
 
 // One page of a ticker's transactions (already cut to the page), under the holdings for that ticker.

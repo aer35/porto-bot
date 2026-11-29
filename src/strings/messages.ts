@@ -1,6 +1,6 @@
 import { date, money } from '../components/format.js';
 import type { Tx } from '../components/ledger.js';
-import type { Holding, Totals } from '../components/prices.js';
+import type { Holding, Quote, Totals } from '../components/prices.js';
 import { formatQuantity, value, type Holdable } from '../components/units.js';
 import { shortDate, toDateString } from '../components/validate.js';
 
@@ -259,6 +259,34 @@ export const messages = {
     invalidRatio: 'Ratio must be `X:Y` with two different whole numbers above 0, like `3:2` or `1:10`.',
     done: (ticker: string, ratio: { split_to: number; split_from: number }, count: number) =>
       `Applied a ${ratio.split_to}:${ratio.split_from} split to **${ticker}** for ${count} ${count === 1 ? 'member' : 'members'}.`,
+  },
+  ticker: {
+    description: "List every member holding a ticker's shares or coins, with cost and value",
+    title: (ticker: string) => `## ${ticker} investors`,
+    none: (ticker: string) => `Nobody holds **${ticker}**.`,
+    // The ticker's latest price and last close, under "$TICKER:EXCHANGE". Yahoo names Nasdaq by its
+    // tier (NasdaqGS, NasdaqGM, NasdaqCM), shown as plain NASDAQ; other exchanges are upper-cased
+    // (NYSE, NYSEARCA). A coin's "exchange" is Yahoo's CCC, which means nothing to a reader, so it is
+    // left out, as is any exchange not fetched yet.
+    quote: (ticker: string, type: Holdable, q: Quote) => {
+      const exchange = type === 'CRYPTO' || !q.exchange ? '' : q.exchange.startsWith('Nasdaq') ? ':NASDAQ' : `:${q.exchange.toUpperCase()}`;
+      const price = (n: number | null) => (n === null ? NO_PRICE : money(n));
+      return `$${ticker}${exchange} | ${price(q.price)}\nLast close: ${price(q.prevClose)}`;
+    },
+    // A header row, then one row per member, columns split by " | ". Not a code-block table: a
+    // mention inside a code block shows as raw <@id>. Discord's font is not monospaced, so the
+    // columns do not line up; the header names them instead. A ticker is either a stock or a coin,
+    // so the quantity heading and per-unit suffix follow its type. Current value is "-" whenever
+    // there is no price, fetched or not, so every row has all five columns.
+    header: (type: Holdable) => `**USER | ${quantityUnit[type]} | AVG COST | TOTAL | CURRENT VALUE**`,
+    row: (userId: string, h: Holding) =>
+      [
+        `<@${userId}>`,
+        formatQuantity(h.sec_type, h.shares),
+        `${money(h.avgCost)}/${h.sec_type === 'CRYPTO' ? 'coin' : 's'}`,
+        money(value(h.sec_type, h.shares, h.avgCost)),
+        h.price != null ? money(value(h.sec_type, h.shares, h.price)) : NO_PRICE,
+      ].join(' | '),
   },
 
   // The bot's custom status in the member list: its version, then once checked (see apiUp in

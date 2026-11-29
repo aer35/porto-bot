@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ButtonStyle, Colors, ComponentType, MessageFlags } from 'discord.js';
 import type { Position } from '../components/ledger.js';
-import { portfolioView, positionView, transactionsView } from '../components/views.js';
+import { investorsView, portfolioView, positionView, transactionsView } from '../components/views.js';
 
 const NOT_OPTION = { opt_right: null, strike: null, expiry: null };
 const aapl: Position = { ...NOT_OPTION, sec_type: 'STOCK', ticker: 'AAPL', shares: 12_500, avgCost: 10 };
@@ -183,4 +183,48 @@ test('a priced holding adds price, value and P/L to its row, and the totals add 
   const position = texts(positionView('42', 'AAPL', [{ ...aapl, price: 12, prevClose: 11.5 }], ['tx'], 0, 1)).join('\n');
   assert.match(position, /price \$12\.00 · day \+\$0\.50 · value \$150\.00 · Total P\/L 🟢 \+\$25\.00/);
   assert.match(position, /\*\*Total cost basis\*\* \$125\.00 · \*\*value\*\* \$150\.00$/m);
+});
+
+test('investors lists each member holding a ticker with cost and value, then the total, without pinging', () => {
+  const amd = { ...NOT_OPTION, sec_type: 'STOCK' as const, ticker: 'AMD' };
+  const view = investorsView(
+    'AMD',
+    [
+      { ...amd, user_id: '1', shares: 240_000, avgCost: 600, price: 610.44 },
+      { ...amd, user_id: '2', shares: 1_500, avgCost: 100, price: null, priceFailed: true },
+    ],
+    { price: 610.44, prevClose: 601.68, exchange: 'NasdaqGS' },
+  );
+  assert.deepEqual(view.allowedMentions, { parse: [] });
+  assert.deepEqual(texts(view), [
+    '## AMD investors',
+    ['$AMD:NASDAQ | $610.44', 'Last close: $601.68'].join('\n'),
+    [
+      '**USER | SHARES | AVG COST | TOTAL | CURRENT VALUE**',
+      '<@1> | 240 | $600.00/s | $144,000.00 | $146,505.60',
+      '<@2> | 1.5 | $100.00/s | $150.00 | -',
+      '**Total cost basis** $144,150.00 · **value** $146,655.60 (1 at cost, no price)',
+    ].join('\n'),
+  ]);
+});
+
+test('investors of a coin head the quantity COINS and price it per coin', () => {
+  const view = investorsView('BTC-USD', [{ ...btc, user_id: '1', price: null }], { price: null, prevClose: null, exchange: 'CCC' });
+  assert.equal(texts(view)[1], ['$BTC-USD | -', 'Last close: -'].join('\n'), 'a coin has no exchange to name');
+  assert.deepEqual(texts(view)[2].split('\n').slice(0, 2), [
+    '**USER | COINS | AVG COST | TOTAL | CURRENT VALUE**',
+    '<@1> | 0.5 | $60,000.00/coin | $30,000.00 | -',
+  ]);
+});
+
+test('investors names a listing by its market, and leaves out an exchange Yahoo has not named', () => {
+  const amd = { ...NOT_OPTION, sec_type: 'STOCK' as const, ticker: 'AMD', user_id: '1', shares: 1_000, avgCost: 1 };
+  const header = (exchange: string | null) => texts(investorsView('AMD', [amd], { price: 1, prevClose: null, exchange }))[1].split('\n')[0];
+  assert.equal(header('NasdaqGM'), '$AMD:NASDAQ | $1.00');
+  assert.equal(header('NYSE'), '$AMD:NYSE | $1.00');
+  assert.equal(header(null), '$AMD | $1.00');
+});
+
+test('investors says so when nobody holds the ticker', () => {
+  assert.deepEqual(texts(investorsView('AMD', [], { price: null, prevClose: null, exchange: null })), ['## AMD investors', 'Nobody holds **AMD**.']);
 });

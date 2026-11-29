@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const srcDir = fileURLToPath(new URL('..', import.meta.url));
@@ -16,6 +17,8 @@ test('no query interpolates values into SQL; every value is a bound parameter', 
     [...readFileSync(srcDir + f, 'utf8').matchAll(INTERPOLATED_SQL)].map(() => f),
   );
   // The two exceptions are statements SQLite cannot bind parameters into, both commented where they
-  // are: VACUUM INTO's file name and PRAGMA user_version's number, neither from user input.
-  assert.deepEqual(found, ['queries/migrate.ts', 'queries/migrate.ts']);
+  // are: VACUUM INTO's file name and PRAGMA user_version's number, neither from user input. Built
+  // with join because readdirSync uses the OS separator (a backslash on Windows).
+  const migrate = join('queries', 'migrate.ts');
+  assert.deepEqual(found, [migrate, migrate]);
 });

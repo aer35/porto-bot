@@ -60,6 +60,20 @@ export const holdersOf = (ticker: string) =>
     (r) => r.user_id,
   );
 
+// Every member's shares or coins of one ticker, for /ticker: one row per member, since a member has
+// at most one STOCK or CRYPTO holding per ticker. Largest holding first; a ticker is only ever one of
+// the two types, so its quantities share a scale and compare directly. Option contracts are left
+// out: their quantity and cost are per contract, not per share, so they do not fit the same columns.
+export const investorsOf = (ticker: string) =>
+  db
+    .prepare(
+      `SELECT user_id, sec_type, ticker, opt_right, strike, expiry, shares, avg_cost AS avgCost
+       FROM holdings
+       WHERE ticker = ? AND sec_type <> 'OPTION'
+       ORDER BY shares DESC, user_id`,
+    )
+    .all(ticker) as (Position & { user_id: string })[];
+
 // Up to `limit` of a member's transactions, optionally for one ticker, with their stored history,
 // newest first from `offset`. Replay order is trade_date, then created_at, then id, so newest
 // first is that order reversed.
