@@ -160,13 +160,13 @@ test('stock quantities move from hundredths to thousandths; crypto, options and 
   assert.deepEqual(db.prepare('SELECT shares FROM transactions ORDER BY id').all().map((r) => r.shares), [12_780, 34_000, 2, null]);
 });
 
-test('a database with the first prices table gains its previous-close column', () => {
+test('a database with the first prices table gains its previous-close and exchange columns', () => {
   const db = new DatabaseSync(':memory:');
   const upToPrices = readdirSync(migrationsDir).filter((f) => /^\d+_/.test(f) && parseInt(f, 10) <= 2026092900);
   migrate(db, dirWith(Object.fromEntries(upToPrices.map((f) => [f, readFileSync(join(migrationsDir, f), 'utf8')]))));
   migrate(db);
   const columns = db.prepare('SELECT name FROM pragma_table_info(?)').all('prices').map((r) => r.name);
-  assert.deepEqual(columns, ['symbol', 'price', 'fetched_at', 'failed_at', 'prev_close']);
+  assert.deepEqual(columns, ['symbol', 'price', 'fetched_at', 'failed_at', 'prev_close', 'exchange']);
 });
 
 test('a database already migrated by 2.0 gains the prices table', () => {

@@ -147,7 +147,7 @@ Commands must be registered with Discord once before they appear:
 docker compose run --rm porto-bot node dist/register.js
 ```
 
-You should see `Registered 9 commands to guild ...`. In Discord, reload the app (**Ctrl+R**, or **Cmd+R** on a Mac),
+You should see `Registered 10 commands to guild ...`. In Discord, reload the app (**Ctrl+R**, or **Cmd+R** on a Mac),
 then type `/` in any channel to see them.
 
 **Run this again after every update**, in case commands changed.
@@ -216,6 +216,7 @@ Wherever this README shows a `docker compose run --rm porto-bot node dist/...` c
 | `/sell option`        | Record option contracts you sold                 | `ticker`, `type`, `strike`, `expiry`, `contracts`, `price` | `date` |
 | `/portfolio`          | Show holdings and transactions, one tab per type | —                           | `user`   |
 | `/position`           | Show your holdings and transactions for one ticker, options included | `ticker`                    | `user`   |
+| `/ticker`             | Show every member holding a stock or coin, with their cost and current value | `ticker`                    | —        |
 | `/amend`              | Fix a transaction you entered wrong              | `id`                        | —        |
 | `/delete`             | Remove a transaction                             | `id`                        | —        |
 | `/clear`              | Remove all of your transactions for one ticker   | `ticker`                    | —        |
@@ -254,6 +255,7 @@ A few things worth knowing:
 - Every sale shows its realized profit or loss (`P/L`), against the average cost at the time of that sale: 🟢 for a gain,
   🔴 for a loss.
 - `/portfolio` only shows the holding's current price and value for that day (or the last trading day). Use `/position` to show average cost, cost basis and `Total P/L`.
+- `/ticker` lists stock and crypto holders only; option contracts are not included.
 - A holding with no price data shows `-`. This may be because the API is down, not returning properly, or the ticker is not known to Yahoo Finance. The bot does not check the validity of tickers. Ensure you are using the same ticker on Yahoo.
 - Deleting or amending a transaction will **not** change or remove the message already in the channel.
 - The bot does not let you sell more shares than you own, or edit your history into an impossible state.
