@@ -9,15 +9,22 @@ export const heldPositions = () =>
   db.prepare('SELECT DISTINCT sec_type, ticker, opt_right, strike, expiry FROM holdings').all() as Priced[];
 
 // Stores a symbol's latest price and previous close, replacing the previous ones and clearing any
-// earlier failure.
-export const savePrice = (symbol: string, price: number, prevClose: number | null, fetchedAt: number) =>
+// earlier failure. An exchange replaces the stored one, but a fetch that names none keeps it.
+export const savePrice = (symbol: string, price: number, prevClose: number | null, fetchedAt: number, exchange: string | null = null) =>
   db
     .prepare(
-      `INSERT INTO prices (symbol, price, prev_close, fetched_at) VALUES (?, ?, ?, ?)
+      `INSERT INTO prices (symbol, price, prev_close, fetched_at, exchange) VALUES (?, ?, ?, ?, ?)
        ON CONFLICT(symbol) DO UPDATE SET
-         price = excluded.price, prev_close = excluded.prev_close, fetched_at = excluded.fetched_at, failed_at = NULL`,
+         price = excluded.price, prev_close = excluded.prev_close, fetched_at = excluded.fetched_at, failed_at = NULL,
+         exchange = coalesce(excluded.exchange, exchange)`,
     )
-    .run(symbol, price, prevClose, fetchedAt);
+    .run(symbol, price, prevClose, fetchedAt, exchange);
+
+// The exchange a symbol was last fetched as listed on, or null if never named. Unlike a price it is
+// not aged out: a listing rarely moves, and a stale one is still the right label.
+export const exchangeOf = (symbol: string) =>
+  (db.prepare('SELECT exchange FROM prices WHERE symbol = ?').get(symbol) as { exchange: string | null } | undefined)?.exchange ??
+  null;
 
 // Records that fetching a symbol failed, keeping any price it already has.
 export const saveFailure = (symbol: string, failedAt: number) =>

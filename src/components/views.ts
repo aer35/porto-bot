@@ -123,6 +123,19 @@ export function transactionsView(userId: string, lines: string[], page: number, 
   );
 }
 
+// /ticker: the ticker's price and last close, then every member's holding of it and their combined
+// cost and value. Every row carries the ticker's price, so the first one's heads the list. With no
+// holders there is no price to show: a ticker nobody holds is never fetched.
+// Shortcut: no pages, so past roughly 35 members the lines would exceed the 4000 character budget
+// and Discord would reject the reply; add pageButtons here if the server grows that large.
+export function investorsView(ticker: string, investors: (Holding & { user_id: string })[], exchange: string | null) {
+  const container = new ContainerBuilder().addTextDisplayComponents(text(messages.ticker.title(ticker)));
+  if (!investors.length) return view([container.addTextDisplayComponents(text(messages.ticker.none(ticker)))]);
+  const type = investors[0].sec_type;
+  const table = [messages.ticker.header(type), ...investors.map((h) => messages.ticker.row(h.user_id, h)), totalLine(investors)];
+  return view([container.addTextDisplayComponents(text(messages.ticker.quote(investors[0], exchange)), text(table.join('\n')))]);
+}
+
 // One page of a ticker's transactions (already cut to the page), under the holdings for that ticker.
 export function positionView(userId: string, ticker: string, held: Holding[], lines: string[], page: number, pageCount: number) {
   const container = new ContainerBuilder()

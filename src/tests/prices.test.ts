@@ -5,7 +5,7 @@ import type { NewTx } from '../components/ledger.js';
 // config.ts validates env at import, so set it before loading anything that opens the database.
 Object.assign(process.env, { DISCORD_TOKEN: 't', DISCORD_CLIENT_ID: 'c', DISCORD_GUILD_ID: 'g', DB_PATH: ':memory:' });
 const { apiUp, fetchPrices, getPrice, heldSymbols, marketOpen, priceSymbol, RateLimited } = await import('../components/prices.js');
-const { priceOf } = await import('../queries/prices.js');
+const { exchangeOf, priceOf } = await import('../queries/prices.js');
 const { commitChange } = await import('../components/userLedger.js');
 
 const NOT_OPTION = { opt_right: null, strike: null, expiry: null };
@@ -30,15 +30,20 @@ function fakeFetch(status: number, body: unknown) {
   return { fn: fn as typeof fetch, calls };
 }
 
-test('getPrice reads the price and the previous close from the chart endpoint', async () => {
-  const { fn, calls } = fakeFetch(200, { chart: { result: [{ meta: { regularMarketPrice: 187.44, chartPreviousClose: 185 } }], error: null } });
-  assert.deepEqual(await getPrice('BRK-B', fn), { price: 187.44, prevClose: 185 });
+test('getPrice reads the price, the previous close and the exchange from the chart endpoint', async () => {
+  const meta = { regularMarketPrice: 187.44, chartPreviousClose: 185, fullExchangeName: 'NYSE' };
+  const { fn, calls } = fakeFetch(200, { chart: { result: [{ meta }], error: null } });
+  assert.deepEqual(await getPrice('BRK-B', fn), { price: 187.44, prevClose: 185, exchange: 'NYSE' });
   assert.equal(calls[0].url, 'https://query1.finance.yahoo.com/v8/finance/chart/BRK-B?range=1d&interval=1d');
   assert.ok(calls[0].headers['User-Agent'], 'sends a User-Agent, which Yahoo expects');
 });
 
-test('getPrice keeps a price that comes without a previous close', async () => {
-  assert.deepEqual(await getPrice('NEW', fakeFetch(200, { chart: { result: [{ meta: { regularMarketPrice: 3 } }] } }).fn), { price: 3, prevClose: null });
+test('getPrice keeps a price that comes without a previous close or exchange', async () => {
+  assert.deepEqual(await getPrice('NEW', fakeFetch(200, { chart: { result: [{ meta: { regularMarketPrice: 3 } }] } }).fn), {
+    price: 3,
+    prevClose: null,
+    exchange: null,
+  });
 });
 
 test('getPrice is null when Yahoo has no price for the symbol', async () => {
@@ -74,7 +79,7 @@ test('the price job fetches every distinct held symbol once, one at a time, and 
   // BRK-B has no data; the others answer.
   const fakeGetPrice = async (symbol: string) => {
     asked.push(symbol);
-    return symbol === 'BRK-B' ? null : { price: 100 + asked.length, prevClose: 99 };
+    return symbol === 'BRK-B' ? null : { price: 100 + asked.length, prevClose: 99, exchange: 'NasdaqGS' };
   };
   const result = await fetchPrices(fakeGetPrice, async (ms) => void pauses.push(ms), 1_000);
 
@@ -82,6 +87,8 @@ test('the price job fetches every distinct held symbol once, one at a time, and 
   assert.deepEqual(result, { fetched: 2, missing: ['BRK-B'] });
   assert.ok(priceOf('AAPL').price! > 100 && priceOf('BTC-USD').price! > 100);
   assert.equal(priceOf('AAPL').prevClose, 99);
+  assert.equal(exchangeOf('AAPL'), 'NasdaqGS');
+  assert.equal(exchangeOf('BRK-B'), null);
   assert.deepEqual(priceOf('BRK-B'), { price: null, prevClose: null, failed: true }, 'no data from Yahoo is remembered as a failure');
   assert.deepEqual(pauses, [1_000, 1_000, 1_000], 'a second between requests');
 });
@@ -151,7 +158,7 @@ test('a failed fetch counts until a fetch succeeds, but never hides a price that
 });
 
 test('apiUp is true only when Yahoo answers with a price, and never throws', async () => {
-  assert.equal(await apiUp(async () => ({ price: 580.12, prevClose: 579 })), true);
+  assert.equal(await apiUp(async () => ({ price: 580.12, prevClose: 579, exchange: 'NYSEArca' })), true);
   assert.equal(await apiUp(async () => null), false);
   assert.equal(await apiUp(async () => { throw new RateLimited(); }), false);
   assert.equal(await apiUp(async () => { throw new DOMException('timed out', 'TimeoutError'); }), false);

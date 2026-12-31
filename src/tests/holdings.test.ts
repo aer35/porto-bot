@@ -5,7 +5,7 @@ import { replay, type NewTx } from '../components/ledger.js';
 // config.ts validates env at import, so set it before loading anything that opens the database.
 Object.assign(process.env, { DISCORD_TOKEN: 't', DISCORD_CLIENT_ID: 'c', DISCORD_GUILD_ID: 'g', DB_PATH: ':memory:' });
 const { clearTicker, commitChange, rebuildAll, resetUser } = await import('../components/userLedger.js');
-const { holdersOf, holdingsOf, historyPage } = await import('../queries/holdings.js');
+const { holdersOf, holdingsOf, historyPage, investorsOf } = await import('../queries/holdings.js');
 const { userRows } = await import('../queries/transactions.js');
 const { db } = await import('../queries/db.js');
 const { UserError } = await import('../components/userError.js');
@@ -92,6 +92,19 @@ test('holdersOf lists members who currently hold a stock', () => {
   commitChange('h6', { insert: tx('h6', { ticker: 'NVDA', side: 'SELL' }) });
   commitChange('h7', { insert: tx('h7', { ticker: 'NVDA', sec_type: 'CRYPTO' }) });
   assert.deepEqual(holdersOf('NVDA'), ['h5']);
+});
+
+test('investorsOf lists every member holding a ticker as shares or coins, largest first', () => {
+  commitChange('i1', { insert: tx('i1', { ticker: 'AMD', shares: 2000 }) });
+  commitChange('i2', { insert: tx('i2', { ticker: 'AMD', shares: 5000, price: 20 }) });
+  commitChange('i3', { insert: tx('i3', { ticker: 'AMD' }) });
+  commitChange('i3', { insert: tx('i3', { ticker: 'AMD', side: 'SELL' }) });
+  commitChange('i4', {
+    insert: tx('i4', { ticker: 'AMD', sec_type: 'OPTION', shares: 1, opt_right: 'CALL', strike: 150, expiry: 100 * DAY }),
+  });
+  const investors = investorsOf('AMD');
+  assert.deepEqual(investors.map((i) => [i.user_id, i.shares, i.avgCost]), [['i2', 5000, 20], ['i1', 2000, 10]]);
+  assert.equal(investors[0].sec_type, 'STOCK');
 });
 
 test('clearTicker and resetUser keep holdings in step with the rows they delete', () => {
